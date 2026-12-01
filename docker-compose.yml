@@ -16,9 +16,18 @@ services:
       - MONGO_URI=mongodb://mongo:27017
       - MONGO_DB_NAME=tp_prog4
       - NODE_API_URL=http://node:3000
-      - JWT_SECRET=${JWT_SECRET:-cambiar-en-produccion}
+      - JWT_SECRET=${JWT_SECRET:-cambiar_en_produccion}
     depends_on:
       - mongo
+    networks:
+      default:
+      turnapp_net:
+        aliases:
+          - python
 
 volumes:
   mongodata:
+
+networks:
+  turnapp_net:
+    external: true
