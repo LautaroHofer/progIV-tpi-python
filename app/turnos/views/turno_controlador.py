@@ -3,7 +3,8 @@ import json
 from django.http import JsonResponse
 from app.turnos.middlewares.auth import requiere_auth, requiere_rol
 from app.turnos.validators import validar_reservar_turno, validar_cancelar_turno
-from app.turnos.services import reservar_turno, cancelar_turno
+from app.turnos.services.reservar_turno import reservar_turno as reservar_turno_servicio
+from app.turnos.services.cancelar_turno import cancelar_turno as cancelar_turno_servicio
 
 
 def _parse_body(request):
@@ -16,6 +17,13 @@ def _parse_body(request):
         return None
 
 
+def _extraer_token(request):
+    auth_header = request.META.get("HTTP_AUTHORIZATION", "")
+    if auth_header.startswith("Bearer "):
+        return auth_header[7:].strip()
+    return None
+
+
 @requiere_auth
 def listar_turnos(request):
     return JsonResponse([], safe=False)
@@ -26,24 +34,32 @@ def listar_turnos(request):
 def reservar_turno(request):
     data = _parse_body(request)
     if data is None:
-        return JsonResponse(
-            {"error": "Cuerpo JSON inválido"},
-            status=400,
-        )
+        return JsonResponse({"error": "Cuerpo JSON inválido"}, status=400)
 
     datos_validos, errores = validar_reservar_turno(data)
     if errores:
-        return JsonResponse(
-            {"error": "Datos inválidos", "detalles": errores},
-            status=400,
-        )
+        return JsonResponse({"error": "Datos inválidos", "detalles": errores}, status=400)
 
-    # El alumno_id viene del token JWT, no del cuerpo de la petición
-    alumno_id = request.usuario.get("sub")
-    clase_id = datos_validos.get("clase_id")
+    rol = request.usuario.get("rol")
+    alumno_id = (
+        datos_validos.get("alumno_id")
+        if rol == "admin" and datos_validos.get("alumno_id")
+        else (request.usuario.get("alumnoId") or request.usuario.get("sub"))
+    )
+    if not alumno_id:
+        return JsonResponse({"error": "No se pudo identificar al alumno en el token"}, status=400)
+
+    clase_id = datos_validos["clase_id"]
+    token = _extraer_token(request)
+    idempotency_key = request.META.get("HTTP_IDEMPOTENCY_KEY")
 
     try:
-        reserva = reservar_turno(alumno_id, clase_id)
+        reserva = reservar_turno_servicio(
+            alumno_id,
+            clase_id,
+            token=token,
+            idempotency_key=idempotency_key,
+        )
         return JsonResponse(reserva, status=201)
     except ValueError as e:
         return JsonResponse({"error": str(e)}, status=400)
@@ -52,8 +68,19 @@ def reservar_turno(request):
 @requiere_auth
 @requiere_rol(["alumno", "admin"])
 def cancelar_turno(request, id):
+    datos_validos, errores = validar_cancelar_turno({"id": id})
+    if errores:
+        return JsonResponse({"error": "Datos inválidos", "detalles": errores}, status=400)
+
+    token = _extraer_token(request)
+    idempotency_key = request.META.get("HTTP_IDEMPOTENCY_KEY")
+
     try:
-        resultado = cancelar_turno(id)
+        resultado = cancelar_turno_servicio(
+            datos_validos["id"],
+            token=token,
+            idempotency_key=idempotency_key,
+        )
         return JsonResponse(resultado)
     except ValueError as e:
         return JsonResponse({"error": str(e)}, status=400)
