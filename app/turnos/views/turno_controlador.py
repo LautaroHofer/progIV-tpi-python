@@ -3,7 +3,10 @@ import json
 from django.http import JsonResponse
 from app.turnos.middlewares.auth import requiere_auth, requiere_rol
 from app.turnos.validators import validar_reservar_turno, validar_cancelar_turno
-from app.turnos.services.reservar_turno import reservar_turno as reservar_turno_servicio
+from app.turnos.services.reservar_turno import (
+    listar_reservas,
+    reservar_turno as reservar_turno_servicio,
+)
 from app.turnos.services.cancelar_turno import cancelar_turno as cancelar_turno_servicio
 
 
@@ -26,7 +29,25 @@ def _extraer_token(request):
 
 @requiere_auth
 def listar_turnos(request):
-    return JsonResponse([], safe=False)
+    if request.method != "GET":
+        return JsonResponse({"error": "Método no permitido"}, status=405)
+
+    rol = request.usuario.get("rol")
+    filtros = {}
+    if rol in ("admin", "recepcionista"):
+        if request.GET.get("alumno_id"):
+            filtros["alumno_id"] = request.GET.get("alumno_id")
+    else:
+        alumno_id = request.usuario.get("alumnoId") or request.usuario.get("sub")
+        if not alumno_id:
+            return JsonResponse({"error": "No se pudo identificar al alumno en el token"}, status=400)
+        filtros["alumno_id"] = alumno_id
+
+    if request.GET.get("estado"):
+        filtros["estado"] = request.GET.get("estado")
+
+    turnos = listar_reservas(filtros=filtros)
+    return JsonResponse(turnos, safe=False)
 
 
 @requiere_auth
