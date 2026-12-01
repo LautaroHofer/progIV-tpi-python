@@ -4,6 +4,7 @@ import json
 import re
 from django.http import JsonResponse
 from app.turnos.middlewares.auth import requiere_auth, requiere_rol
+from app.turnos.services.catalogo_cliente import CatalogoNoDisponibleError, DatosCatalogoError
 from app.turnos.services.validar_solapamiento import crear_clase_recurrente
 from app.turnos.services.generar_grilla import generar_grilla_horarios, listar_ocurrencias
 
@@ -143,6 +144,10 @@ def crear_clase_recurrente_view(request):
 
     try:
         clase = crear_clase_recurrente(data)
+    except DatosCatalogoError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except CatalogoNoDisponibleError as exc:
+        return JsonResponse({"error": str(exc)}, status=503)
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=409)
 
