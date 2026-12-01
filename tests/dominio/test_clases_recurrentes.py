@@ -44,10 +44,13 @@ class ClasesRecurrentesTests(unittest.TestCase):
         self.token_admin = jwt.encode({"sub": "adm_1", "rol": "admin"}, SECRET, algorithm="HS256")
         self.p_env = patch.dict(os.environ, {"JWT_SECRET": SECRET})
         self.p_db = patch("app.turnos.services.validar_solapamiento.obtener_db_mongo", return_value=self.fake_db)
+        self.p_cat = patch("app.turnos.services.validar_solapamiento.validar_catalogo_clase", return_value=None)
         self.p_env.start()
         self.p_db.start()
+        self.p_cat.start()
 
     def tearDown(self):
+        self.p_cat.stop()
         self.p_db.stop()
         self.p_env.stop()
 
@@ -69,3 +72,49 @@ class ClasesRecurrentesTests(unittest.TestCase):
         token_alu = jwt.encode({"sub": "alu_1", "rol": "alumno"}, SECRET, algorithm="HS256")
         self.assertEqual(self._post(_body(), token=token_alu).status_code, 403)
         self.assertEqual(self._post(_body(extra="no_valido")).status_code, 400)
+
+    def test_validacion_catalogo_node_capacidad_y_errores(self):
+        import urllib.error
+        from app.turnos.services.catalogo_cliente import (
+            CatalogoNoDisponibleError,
+            DatosCatalogoError,
+            validar_catalogo_clase,
+        )
+
+        self.p_cat.stop()
+        try:
+            def fake_get_recurso(recurso, recurso_id):
+                if recurso == "sucursales":
+                    return {"id": recurso_id, "nombre": "Centro"}
+                if recurso == "salas":
+                    return {"id": recurso_id, "sucursalId": "suc_1", "capacidad": 5}
+                return {"id": recurso_id, "nombre": "Profe"}
+
+            with patch("app.turnos.services.catalogo_cliente.obtener_recurso", side_effect=fake_get_recurso):
+                # cupo 6 > capacidad 5 -> 400
+                resp_cupo = self._post(_body(cupo=6))
+                self.assertEqual(resp_cupo.status_code, 400)
+
+                # sala de otra sucursal -> 400
+                resp_suc = self._post(_body(sucursal_id="suc_otra", cupo=4))
+                self.assertEqual(resp_suc.status_code, 400)
+
+                # cupo válido <= capacidad -> 201
+                resp_ok = self._post(_body(cupo=5))
+                self.assertEqual(resp_ok.status_code, 201)
+
+            with patch(
+                "app.turnos.services.catalogo_cliente.obtener_recurso",
+                side_effect=CatalogoNoDisponibleError("Node caído"),
+            ):
+                resp_503 = self._post(_body(cupo=4))
+                self.assertEqual(resp_503.status_code, 503)
+
+            with patch(
+                "urllib.request.urlopen",
+                side_effect=urllib.error.HTTPError("http://node", 404, "Not Found", {}, None),
+            ):
+                with self.assertRaises(DatosCatalogoError):
+                    validar_catalogo_clase("suc_1", "sala_1", "prof_1", 4)
+        finally:
+            self.p_cat.start()

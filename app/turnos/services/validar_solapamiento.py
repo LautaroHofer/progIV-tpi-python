@@ -1,5 +1,6 @@
 # Servicio de clases recurrentes y validacion de solapamiento de horarios
 from app.infra.db.mongo import obtener_db_mongo
+from app.turnos.services.catalogo_cliente import validar_catalogo_clase
 
 COLECCION_CLASES = "clases_recurrentes"
 
@@ -29,7 +30,14 @@ def buscar_solapamiento(coleccion, dia_semana, hora_inicio, hora_fin, sala_id, p
 
 
 def crear_clase_recurrente(datos, db=None):
-    """Crea una clase recurrente en MongoDB validando que no haya solapamientos."""
+    """Crea una clase recurrente en MongoDB validando catálogo en Node y solapamientos."""
+    validar_catalogo_clase(
+        sucursal_id=datos["sucursal_id"],
+        sala_id=datos["sala_id"],
+        profesor_id=datos["profesor_id"],
+        cupo=datos["cupo"],
+    )
+
     base = db if db is not None else obtener_db_mongo()
     coleccion = base[COLECCION_CLASES]
 
