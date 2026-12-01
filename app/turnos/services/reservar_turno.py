@@ -88,6 +88,7 @@ def reservar_turno(alumno_id, clase_id, db=None, token=None, idempotency_key=Non
         "fecha_reserva": datetime.now().isoformat(),
     }
     resultado = col_reservas.insert_one(reserva)
+    reserva.pop("_id", None)
 
     operacion_cupo = (
         {"$inc": {"cupo_ocupado": 1}}
