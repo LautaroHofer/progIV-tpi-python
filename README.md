@@ -109,8 +109,10 @@ Los tokens JWT son emitidos por Node.js. Por seguridad, `POST /api/auth/register
 
 ```bash
 cd ../progIV-tpi-node
-docker compose exec api node -e "import('./src/services/authServicio.js').then(m => m.registrarUsuario({ nombre: 'Admin', email: 'admin@turnapp.com', password: 'Password123', rol: 'admin' })).then(u => console.log('Admin creado:', u))"
+docker compose exec api npm run seed:admin
 ```
+
+Esto crea el administrador por defecto (`admin@turnapp.com` / `Password123`).
 
 ---
 
