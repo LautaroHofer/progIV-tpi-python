@@ -1,5 +1,5 @@
 # Validador de entrada para cancelar turno
-# Valida que el identificador de reserva provisto sea un entero positivo.
+# Valida que el identificador de reserva provisto sea un texto no vacío.
 
 
 def validar_cancelar_turno(data):
@@ -14,7 +14,9 @@ def validar_cancelar_turno(data):
 
     if reserva_id is None:
         errores.append("id es obligatorio")
-    elif not isinstance(reserva_id, int) or isinstance(reserva_id, bool) or reserva_id <= 0:
-        errores.append("id debe ser un entero positivo")
+    elif not isinstance(reserva_id, str) or not reserva_id.strip():
+        errores.append("id debe ser un texto no vacío")
+    else:
+        reserva_id = reserva_id.strip()
 
     return {"id": reserva_id}, errores

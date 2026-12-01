@@ -14,14 +14,17 @@ def validar_reservar_turno(data):
     alumno_id = data.get("alumno_id")
     clase_id = data.get("clase_id")
 
-    if alumno_id is None:
-        errores.append("alumno_id es obligatorio")
-    elif not isinstance(alumno_id, int) or isinstance(alumno_id, bool) or alumno_id <= 0:
-        errores.append("alumno_id debe ser un entero positivo")
+    if alumno_id is not None:
+        if not isinstance(alumno_id, str) or not alumno_id.strip():
+            errores.append("alumno_id debe ser un texto no vacío")
+        else:
+            alumno_id = alumno_id.strip()
 
     if clase_id is None:
         errores.append("clase_id es obligatorio")
-    elif not isinstance(clase_id, int) or isinstance(clase_id, bool) or clase_id <= 0:
-        errores.append("clase_id debe ser un entero positivo")
+    elif not isinstance(clase_id, str) or not clase_id.strip():
+        errores.append("clase_id debe ser un texto no vacío")
+    else:
+        clase_id = clase_id.strip()
 
     return {"alumno_id": alumno_id, "clase_id": clase_id}, errores
