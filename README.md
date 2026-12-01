@@ -93,9 +93,13 @@ Esto levanta:
 - API de Django en `http://localhost:8000` (accesible como `http://python:8000` dentro de la red Docker).
 
 ### Paso 4: Verificar que ambos servicios respondan
-Abrir en el navegador o consultar con `curl`:
-- Node: `http://localhost:3000/health`
-- Python: `http://localhost:8000/health` y `http://localhost:8000/ready`
+Abrir en el navegador o consultar con `curl` desde la terminal:
+
+```bash
+curl http://localhost:3000/health
+curl http://localhost:8000/health
+curl http://localhost:8000/ready
+```
 
 ### Comandos útiles de Docker
 - Ver logs en tiempo real: `docker compose logs -f api`
@@ -109,8 +113,10 @@ Los tokens JWT son emitidos por Node.js. Por seguridad, `POST /api/auth/register
 
 ```bash
 cd ../progIV-tpi-node
-docker compose exec api node -e "import('./src/services/authServicio.js').then(m => m.registrarUsuario({ nombre: 'Admin', email: 'admin@turnapp.com', password: 'Password123', rol: 'admin' })).then(u => console.log('Admin creado:', u))"
+docker compose exec api npm run seed:admin
 ```
+
+Esto crea el administrador por defecto (`admin@turnapp.com` / `Password123`).
 
 ---
 
