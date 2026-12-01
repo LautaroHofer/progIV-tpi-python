@@ -232,3 +232,46 @@ La respuesta devuelve `"estado": "cancelada"`, `"credito_devuelto": true` y `"pr
 curl -s http://localhost:3000/api/creditos/<ALU1_ID> \
   -H "Authorization: Bearer $TOKEN_ALU1"
 ```
+
+---
+
+## Paso 9: Casos borde de integración y resiliencia
+
+Estos casos permiten comprobar que las validaciones de negocio e idempotencia funcionan en conjunto entre ambas APIs:
+
+1. **Reservar con 0 créditos (`Python -> Node`):**
+   - Con un alumno recién registrado (saldo `0`), llamar a `POST http://localhost:8000/api/turnos/reservar`.
+   - Python consulta a Node `/api/creditos/:alumnoId/descontar`, Node rechaza por saldo insuficiente y Python responde `400` (`No se pudo descontar crédito: ...`) sin crear la reserva ni ocupar cupo.
+
+2. **Reintento con el mismo `Idempotency-Key`:**
+   - **En Node directo (`POST /api/creditos/:alumnoId/descontar` o `/devolver`):** enviar dos veces el mismo request con igual `Idempotency-Key` devuelve el resultado original sin duplicar el movimiento de saldo.
+   - **En Python (`POST /api/turnos/reservar` y `/cancelar`):** reintentar una reserva ya confirmada devuelve `400` (`El alumno ya tiene una reserva confirmada para esta clase`) y reintentar una cancelación devuelve `400` (`La reserva ya está cancelada`), sin volver a descontar ni devolver créditos en Node.
+
+3. **Cancelar con menos de 4 horas de anticipación:**
+   - Crear una clase cuyo horario de hoy sea dentro de las próximas 2 horas, generar la grilla del día y reservar un turno.
+   - Al intentar `POST http://localhost:8000/api/turnos/<RESERVA_ID>/cancelar`, Python responde `400` (`No se puede cancelar dentro de las 4 horas previas a la clase`) y **no** reintegra el crédito en Node.
+
+4. **Solapamiento de sala o profesor (`409` en Python):**
+   - Intentar crear una segunda clase recurrente en el mismo `dia_semana` y franja horaria superpuesta reutilizando la misma `sala_id` (o el mismo `profesor_id`).
+   - Python responde `409` indicando el conflicto de sala o profesor.
+
+5. **Control de autenticación, roles y anti-IDOR (`401` / `403`):**
+   - Llamar a `POST http://localhost:8000/api/turnos/reservar` sin header `Authorization` -> `401`.
+   - Intentar crear una clase recurrente (`POST http://localhost:8000/api/horarios/clases-recurrentes`) usando el token de un `alumno` -> `403`.
+   - Intentar consultar o descontar créditos de Alumno 2 usando el token de Alumno 1 en Node (`GET` o `POST /api/creditos/<ALU2_ID>/...`) -> `403`.
+
+6. **Entidades inexistentes o sala de otra sucursal (`Python -> Node`, `400`):**
+   - Intentar crear una clase recurrente en Python con un `sala_id` o `profesor_id` inexistente en Node, o con una `sala_id` perteneciente a otra `sucursal_id`.
+   - Python responde `400` sin guardar la clase en MongoDB.
+
+7. **Reservar sobre ocurrencia cancelada por feriado o suspensión (`400`):**
+   - Registrar un feriado o suspensión (`POST http://localhost:8000/api/horarios/excepciones`) para una fecha, volver a correr `generar-grilla` e intentar reservar esa ocurrencia.
+   - Python rechaza con `400` (`La clase está cancelada`) y no descuenta créditos en Node.
+
+8. **Lista de espera con cupo disponible o inscripción duplicada (`400`):**
+   - Intentar unirse a `POST http://localhost:8000/api/lista-espera/` cuando la clase todavía tiene cupo libre, o enviar dos veces seguidas la inscripción del mismo alumno -> Python responde `400`.
+
+9. **Resiliencia ante caída de Node (`503`):**
+   - Detener temporalmente la API de Node (`docker compose stop api` en `progIV-tpi-node`) e intentar crear una clase recurrente en Python -> Python responde `503` sin romper ni persistir datos inconsistentes (luego volver a iniciar con `docker compose start api`).
+
+
