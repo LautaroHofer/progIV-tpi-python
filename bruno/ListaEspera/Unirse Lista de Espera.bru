@@ -1,0 +1,21 @@
+meta {
+  name: Unirse Lista de Espera
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/lista-espera/
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "clase_id": "{{claseRecurrenteId}}"
+  }
+}

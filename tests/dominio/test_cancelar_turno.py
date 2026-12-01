@@ -57,23 +57,42 @@ def _crear_db_mock():
 
 
 def _crear_credito_cliente_mock(exito=True):
+    llamadas = []
+
     class CreditoMock:
         @staticmethod
-        def agregar_credito(alumno_id, cantidad, motivo):
+        def devolver_credito(alumno_id, cantidad, motivo, token=None, idempotency_key=None):
+            llamadas.append({
+                "alumno_id": alumno_id,
+                "cantidad": cantidad,
+                "motivo": motivo,
+                "token": token,
+                "idempotency_key": idempotency_key,
+            })
             if not exito:
                 raise Exception("Error de conexión con Node")
             return {"id": "credito_1", "alumno_id": alumno_id, "cantidad": cantidad}
 
+    CreditoMock.llamadas = llamadas
     return CreditoMock
 
 
 class CancelarTurnoTests(unittest.TestCase):
     def setUp(self):
         self.db_clases, self.db_reservas = _crear_db_mock()
-        modulo_credito_cliente.agregar_credito = _crear_credito_cliente_mock(exito=True).agregar_credito
+        self._orig_devolver = modulo_credito_cliente.devolver_credito
+        modulo_credito_cliente.devolver_credito = _crear_credito_cliente_mock(exito=True).devolver_credito
+
+    def tearDown(self):
+        modulo_credito_cliente.devolver_credito = self._orig_devolver
 
     def test_cancelar_turno_exitoso(self):
-        resultado = modulo_cancelar_turno.cancelar_turno("reserva_1", db={"clases_recurrentes": self.db_clases, "reservas": self.db_reservas})
+        resultado = modulo_cancelar_turno.cancelar_turno(
+            "reserva_1",
+            db={"clases_recurrentes": self.db_clases, "reservas": self.db_reservas},
+            token="jwt-123",
+            idempotency_key="idem-cancel-1",
+        )
         self.assertEqual(resultado["estado"], "cancelada")
         self.assertTrue(resultado["credito_devuelto"])
 
@@ -91,7 +110,7 @@ class CancelarTurnoTests(unittest.TestCase):
         db_clases, db_reservas = _crear_db_mock()
         # Modificar clase_1 para que esté en 1 hora (dentro de ventana de 4h)
         db_clases._datos[0]["fecha_inicio"] = (datetime.now() + timedelta(hours=1)).isoformat()
-        modulo_credito_cliente.agregar_credito = _crear_credito_cliente_mock(exito=True).agregar_credito
+        modulo_credito_cliente.devolver_credito = _crear_credito_cliente_mock(exito=True).devolver_credito
 
         try:
             modulo_cancelar_turno.cancelar_turno("reserva_1", db={"clases_recurrentes": db_clases, "reservas": db_reservas})
@@ -101,10 +120,46 @@ class CancelarTurnoTests(unittest.TestCase):
 
     def test_error_devolver_credito(self):
         db_clases, db_reservas = _crear_db_mock()
-        modulo_credito_cliente.agregar_credito = _crear_credito_cliente_mock(exito=False).agregar_credito
+        modulo_credito_cliente.devolver_credito = _crear_credito_cliente_mock(exito=False).devolver_credito
 
         try:
             modulo_cancelar_turno.cancelar_turno("reserva_1", db={"clases_recurrentes": db_clases, "reservas": db_reservas})
             assert False, "Debería haber lanzado ValueError"
         except ValueError as e:
             self.assertIn("crédito", str(e).lower() or "credito" in str(e).lower())
+
+
+class CancelarTurnoVistaYValidadorTests(unittest.TestCase):
+    def test_vista_cancelar_turno_acepta_id_string_y_reenvia_token(self):
+        import os
+        import jwt
+        from django.test import RequestFactory
+        import app.turnos.views.turno_controlador as controlador
+
+        os.environ["JWT_SECRET"] = "test_secret_turnos_1234567890123456"
+        token = jwt.encode(
+            {"sub": "usr-1", "alumnoId": "alu-99", "rol": "alumno"},
+            os.environ["JWT_SECRET"],
+            algorithm="HS256",
+        )
+
+        llamadas = []
+
+        def fake_servicio(reserva_id, token=None, idempotency_key=None):
+            llamadas.append((reserva_id, token, idempotency_key))
+            return {"id": reserva_id, "estado": "cancelada", "credito_devuelto": True}
+
+        orig = controlador.cancelar_turno_servicio
+        controlador.cancelar_turno_servicio = fake_servicio
+        try:
+            rf = RequestFactory()
+            req = rf.post(
+                "/api/turnos/res-abc/cancelar",
+                HTTP_AUTHORIZATION=f"Bearer {token}",
+                HTTP_IDEMPOTENCY_KEY="idem-cancel-http",
+            )
+            resp = controlador.cancelar_turno(req, "res-abc")
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(llamadas[0], ("res-abc", token, "idem-cancel-http"))
+        finally:
+            controlador.cancelar_turno_servicio = orig

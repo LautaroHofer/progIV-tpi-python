@@ -1,14 +1,7 @@
-import os
-import psycopg2
-from dotenv import load_dotenv
+# Compatibilidad de acceso a base de datos (MongoDB mediante PyMongo - ADR 002)
+from app.infra.db.mongo import obtener_db_mongo
 
-load_dotenv()
 
 def obtener_conexion():
-    return psycopg2.connect(
-        host=os.getenv("DB_HOST", "localhost"),
-        port=os.getenv("DB_PORT", "5432"),
-        user=os.getenv("DB_USER", "postgres"),
-        password=os.getenv("DB_PASSWORD", "postgres"),
-        dbname=os.getenv("DB_NAME", "tp_prog4"),
-    )
+    """Retorna la instancia de base de datos MongoDB configurada."""
+    return obtener_db_mongo()

@@ -1,0 +1,15 @@
+meta {
+  name: Listar Lista de Espera
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/lista-espera/{{claseRecurrenteId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

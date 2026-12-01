@@ -29,4 +29,4 @@ DATABASES = {}
 USE_TZ = True
 TIME_ZONE = "America/Argentina/Buenos_Aires"
 
-API_VERSION = "0.3.0"
+API_VERSION = "0.6.2"
