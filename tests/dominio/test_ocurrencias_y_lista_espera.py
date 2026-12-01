@@ -42,9 +42,11 @@ class _ColeccionMem:
         return [doc for doc in self.docs if all(doc.get(k) == v for k, v in filtro.items())]
 
     def insert_one(self, doc):
-        nuevo = {**doc, "_id": f"id_{len(self.docs) + 1}"}
-        self.docs.append(nuevo)
-        return type("Res", (), {"inserted_id": nuevo["_id"]})()
+        from bson import ObjectId
+        oid = ObjectId()
+        doc["_id"] = oid
+        self.docs.append(dict(doc))
+        return type("Res", (), {"inserted_id": oid})()
 
     def update_one(self, filtro, operacion):
         for doc in self.docs:
@@ -93,6 +95,7 @@ class OcurrenciasYListaEsperaTests(unittest.TestCase):
     def test_flujo_ocurrencia_reserva_lista_espera_y_promocion_al_cancelar(self):
         # 1. Reservar el único cupo en ocurrencia occ_1
         res1 = reservar_turno("alu_1", "occ_1", db=self.db)
+        self.assertNotIn("_id", res1)
         self.assertEqual(res1["coleccion_clase"], "ocurrencias_horarios")
         self.assertEqual(self.db["ocurrencias_horarios"].docs[0]["cupo_ocupado"], 1)
 

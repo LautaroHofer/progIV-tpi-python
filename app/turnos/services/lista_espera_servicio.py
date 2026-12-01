@@ -82,6 +82,7 @@ def unirse_a_lista_espera(alumno_id, clase_id, db=None):
         "creado_en": datetime.now().isoformat(),
     }
     resultado = col_espera.insert_one(entrada)
+    entrada.pop("_id", None)
     return {
         "id": str(resultado.inserted_id),
         **entrada,
