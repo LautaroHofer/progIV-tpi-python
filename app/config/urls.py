@@ -1,9 +1,14 @@
 # Enrutador principal de Django
+from django.conf import settings
 from django.urls import path, include
 from django.http import JsonResponse
 
 def health(request):
-    return JsonResponse({"estado": "ok", "servicio": "api-python-horarios-turnos"})
+    return JsonResponse({
+        "estado": "ok",
+        "servicio": "api-python-horarios-turnos",
+        "version": settings.API_VERSION,
+    })
 
 def ready(request):
     return JsonResponse({"listo": True, "servicio": "api-python-horarios-turnos"})
